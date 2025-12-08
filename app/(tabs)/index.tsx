@@ -19,13 +19,13 @@ export default function HomeScreen() {
   const currentPathRef = useRef<string | null>(pathname);
   const router = useRouter();
 
-  useEffect(() => {
+  /*   useEffect(() => {
     if (items.length === 0) {
       setTimeout(() => {
         router.push("/(tabs)/explore");
       }, 1000);
     }
-  }, [items.length, router]);
+  }, [items.length, router]); */
 
   // bloquear cambio de pestaña si estamos en modo selección
   useEffect(() => {
