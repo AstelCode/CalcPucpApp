@@ -1,112 +1,151 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
-
-import { Collapsible } from '@/components/ui/collapsible';
-import { ExternalLink } from '@/components/external-link';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Fonts } from '@/constants/theme';
+import { ConfirmModal } from "@/components/ConfirmModal";
+import { CourseList } from "@/components/CourseList";
+import { Search } from "@/components/Search";
+import { FloatButton } from "@/components/ui/FloatBotton";
+import { ThemedText } from "@/components/ui/theme/themed-text";
+import { ThemedView } from "@/components/ui/theme/themed-view";
+import { useItems } from "@/hooks/useItems";
+import { useSelection } from "@/hooks/useSelection";
+import { usePathname, useRouter } from "expo-router";
+import { navigate } from "expo-router/build/global-state/routing";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+const DUMMY_ITEMS = [
+  { id: "1", name: "Algebra", finalGrade: 12 },
+  { id: "2", name: "Analisis", finalGrade: 8 },
+  { id: "3", name: "Calculo", finalGrade: 15 },
+  { id: "4", name: "Geometria", finalGrade: 5 },
+  { id: "5", name: "Fisica", finalGrade: 10 },
+];
 
 export default function TabTwoScreen() {
+  const [query, setQuery] = useState("");
+  const [confirmVisible, setConfirmVisible] = useState(false);
+  const { selects, toggle, clear } = useSelection();
+  const [leaveConfirmVisible, setLeaveConfirmVisible] = useState(false);
+  const { items: savedItems, setItems: setSavedItems } = useItems(
+    [],
+    "courses"
+  );
+
+  const router = useRouter();
+  const pathname = usePathname();
+  const currentPathRef = useRef<string | null>(pathname);
+  const pendingPathRef = useRef<string | null>(null);
+  // bloquear cambio de pestaña si estamos en modo selección
+  useEffect(() => {
+    const prev = currentPathRef.current;
+    if (!prev) {
+      currentPathRef.current = pathname;
+      return;
+    }
+
+    if (Object.keys(selects).length === 0) return;
+
+    if (pathname !== prev) {
+      pendingPathRef.current = pathname;
+      router.push((prev || "/") as any);
+      setLeaveConfirmVisible(true);
+    } else {
+      currentPathRef.current = pathname;
+    }
+  }, [pathname, selects]);
+
+  const filtered = useMemo(() => {
+    if (!query) return DUMMY_ITEMS;
+    const q = query.trim().toLowerCase();
+    return DUMMY_ITEMS.filter((it) =>
+      it.name.slice(0, q.length).toLowerCase().includes(q)
+    );
+  }, [query]);
+
+  const items = useMemo(() => {
+    const list = query.trim() === "" ? DUMMY_ITEMS : filtered;
+    return list
+      .filter((it) => savedItems.findIndex((s) => s.id === it.id) === -1)
+      .map((it) => ({ ...it, checked: !!selects[it.id] }))
+      .slice(0, 10);
+  }, [query, filtered, selects, savedItems]);
+
+  const handleOnSelect = (id: string, checked?: boolean) => {
+    toggle(id, checked);
+  };
+
+  const onSave = () => {
+    setConfirmVisible(true);
+  };
+  const onCancel = () => {
+    clear();
+    setConfirmVisible(false);
+  };
+  const onHide = () => {
+    setConfirmVisible(false);
+  };
+  const onConfirm = () => {
+    const selectedIds = Object.keys(selects);
+    if (selectedIds.length > 0) {
+      const selectedItems = DUMMY_ITEMS.filter((it) => selects[it.id]).map(
+        (it) => ({ ...it })
+      );
+
+      setSavedItems([...(savedItems || []), ...selectedItems]);
+    }
+    clear();
+    setConfirmVisible(false);
+    navigate("/(tabs)");
+  };
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#D0D0D0', dark: '#353636' }}
-      headerImage={
-        <IconSymbol
-          size={310}
-          color="#808080"
-          name="chevron.left.forwardslash.chevron.right"
-          style={styles.headerImage}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText
-          type="title"
-          style={{
-            fontFamily: Fonts.rounded,
-          }}>
-          Explore
-        </ThemedText>
-      </ThemedView>
-      <ThemedText>This app includes example code to help you get started.</ThemedText>
-      <Collapsible title="File-based routing">
-        <ThemedText>
-          This app has two screens:{' '}
-          <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> and{' '}
-          <ThemedText type="defaultSemiBold">app/(tabs)/explore.tsx</ThemedText>
-        </ThemedText>
-        <ThemedText>
-          The layout file in <ThemedText type="defaultSemiBold">app/(tabs)/_layout.tsx</ThemedText>{' '}
-          sets up the tab navigator.
-        </ThemedText>
-        <ExternalLink href="https://docs.expo.dev/router/introduction">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Android, iOS, and web support">
-        <ThemedText>
-          You can open this project on Android, iOS, and the web. To open the web version, press{' '}
-          <ThemedText type="defaultSemiBold">w</ThemedText> in the terminal running this project.
-        </ThemedText>
-      </Collapsible>
-      <Collapsible title="Images">
-        <ThemedText>
-          For static images, you can use the <ThemedText type="defaultSemiBold">@2x</ThemedText> and{' '}
-          <ThemedText type="defaultSemiBold">@3x</ThemedText> suffixes to provide files for
-          different screen densities
-        </ThemedText>
-        <Image
-          source={require('@/assets/images/react-logo.png')}
-          style={{ width: 100, height: 100, alignSelf: 'center' }}
-        />
-        <ExternalLink href="https://reactnative.dev/docs/images">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Light and dark mode components">
-        <ThemedText>
-          This template has light and dark mode support. The{' '}
-          <ThemedText type="defaultSemiBold">useColorScheme()</ThemedText> hook lets you inspect
-          what the user&apos;s current color scheme is, and so you can adjust UI colors accordingly.
-        </ThemedText>
-        <ExternalLink href="https://docs.expo.dev/develop/user-interface/color-themes/">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Animations">
-        <ThemedText>
-          This template includes an example of an animated component. The{' '}
-          <ThemedText type="defaultSemiBold">components/HelloWave.tsx</ThemedText> component uses
-          the powerful{' '}
-          <ThemedText type="defaultSemiBold" style={{ fontFamily: Fonts.mono }}>
-            react-native-reanimated
-          </ThemedText>{' '}
-          library to create a waving hand animation.
-        </ThemedText>
-        {Platform.select({
-          ios: (
-            <ThemedText>
-              The <ThemedText type="defaultSemiBold">components/ParallaxScrollView.tsx</ThemedText>{' '}
-              component provides a parallax effect for the header image.
+    <SafeAreaView className="flex-1">
+      <ThemedView className="w-screen h-screen p-4 relative">
+        <View className="mb-6">
+          <Search
+            value={query}
+            onChangeText={setQuery}
+            placeHolder="Escriba las dos letras iniciales"
+          />
+        </View>
+
+        {filtered.length === 0 ? (
+          <View className="items-center mt-10">
+            <ThemedText className="text-center text-lg">
+              No se encontraron cursos.
             </ThemedText>
-          ),
-        })}
-      </Collapsible>
-    </ParallaxScrollView>
+          </View>
+        ) : (
+          <CourseList selectMode items={items} onSelect={handleOnSelect} />
+        )}
+        {Object.keys(selects).length > 0 && (
+          <FloatButton name="square.and.arrow.down" onPress={onSave} />
+        )}
+      </ThemedView>
+      <ConfirmModal
+        visible={confirmVisible}
+        title="Confirmar guardado"
+        message="¿Estás seguro de que deseas guardar los cambios?"
+        aceptText="Guardar"
+        onConfirm={onConfirm}
+        onHide={onHide}
+        onCancel={onCancel}
+      />
+      <ConfirmModal
+        visible={leaveConfirmVisible}
+        title="Confirmar"
+        message="¿Estas seguro de cancelar la operación?"
+        aceptText="Si, cancelar"
+        onConfirm={() => {
+          onCancel();
+          setLeaveConfirmVisible(false);
+          const dest = pendingPathRef.current;
+          pendingPathRef.current = null;
+          if (dest) router.push(dest as any);
+        }}
+        onCancel={() => {
+          // quedarse aquí: ocultar modal y mantener selection
+          setLeaveConfirmVisible(false);
+        }}
+        onHide={() => setLeaveConfirmVisible(false)}
+      />
+    </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  headerImage: {
-    color: '#808080',
-    bottom: -90,
-    left: -35,
-    position: 'absolute',
-  },
-  titleContainer: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-});

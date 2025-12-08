@@ -1,98 +1,128 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
-
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { ConfirmModal } from "@/components/ConfirmModal";
+import { CourseList } from "@/components/CourseList";
+import { FloatButton } from "@/components/ui/FloatBotton";
+import { ThemedView } from "@/components/ui/theme/themed-view";
+import { useItems } from "@/hooks/useItems";
+import { useSelection } from "@/hooks/useSelection";
+import { usePathname, useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const [selectMode, setSelectMode] = useState(false);
+  const { selects, toggle, clear } = useSelection();
+  const { items, removeByIds } = useItems([], "courses");
+  const [confirmVisible, setConfirmVisible] = useState(false);
+  const [leaveConfirmVisible, setLeaveConfirmVisible] = useState(false);
+  const pendingPathRef = useRef<string | null>(null);
+  const pathname = usePathname();
+  const currentPathRef = useRef<string | null>(pathname);
+  const router = useRouter();
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
+  useEffect(() => {
+    if (items.length === 0) {
+      setTimeout(() => {
+        router.push("/(tabs)/explore");
+      }, 1000);
+    }
+  }, [items.length, router]);
+
+  // bloquear cambio de pestaña si estamos en modo selección
+  useEffect(() => {
+    const prev = currentPathRef.current;
+    if (!prev) {
+      currentPathRef.current = pathname;
+      return;
+    }
+    if (pathname !== prev && selectMode) {
+      pendingPathRef.current = pathname;
+      router.push((prev || "/") as any);
+      setLeaveConfirmVisible(true);
+    } else {
+      currentPathRef.current = pathname;
+    }
+  }, [pathname, selectMode, router]);
+
+  const onDelete = (id: string) => {
+    // aquí podría ir lógica para borrar en backend
+  };
+
+  const handelTrash = () => {
+    if (!selectMode) {
+      setSelectMode(true);
+      return;
+    }
+
+    if (Object.keys(selects).length === 0) {
+      setSelectMode(false);
+      return;
+    }
+    setConfirmVisible(true);
+  };
+
+  const confirmDelete = () => {
+    removeByIds(selects);
+    for (const id in selects) onDelete(id);
+    clear();
+    setSelectMode(false);
+    setConfirmVisible(false);
+  };
+
+  const handleOnCancel = () => {
+    clear();
+    setSelectMode(false);
+    setConfirmVisible(false);
+  };
+
+  const handleOnHide = () => {
+    setConfirmVisible(false);
+  };
+
+  const handleOnSelect = (id: string, checked?: boolean) => {
+    if (selectMode) {
+      toggle(id, checked);
+      return;
+    }
+    router.push({ pathname: `/(tabs)/course`, params: { id } });
+  };
+
+  return (
+    <SafeAreaView>
+      <ThemedView className="w-screen h-screen pt-10 relative">
+        <CourseList
+          onSelect={handleOnSelect}
+          selectMode={selectMode}
+          items={items}
+        />
+        <FloatButton
+          name={selectMode ? "square.and.arrow.down" : "trash"}
+          onPress={handelTrash}
+        />
+        <ConfirmModal
+          visible={confirmVisible}
+          onConfirm={confirmDelete}
+          onCancel={handleOnCancel}
+          onHide={handleOnHide}
+        />
+        <ConfirmModal
+          visible={leaveConfirmVisible}
+          title="Confirmar"
+          message="¿Estas seguro de cancelar la operación?"
+          aceptText="Si, cancelar"
+          onConfirm={() => {
+            clear();
+            setSelectMode(false);
+            setLeaveConfirmVisible(false);
+            const dest = pendingPathRef.current;
+            pendingPathRef.current = null;
+            if (dest) router.push(dest as any);
+          }}
+          onCancel={() => {
+            setLeaveConfirmVisible(false);
+          }}
+          onHide={() => setLeaveConfirmVisible(false)}
+        />
       </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+    </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
-});
